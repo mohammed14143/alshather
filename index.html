@@ -1504,12 +1504,12 @@ function duesShareText(mk){
   // furthest consecutive month this member has paid after mk (advance payments)
   const aheadTo=mid=>{let m=mk,last=null;for(let i=0;i<24;i++){m=addM(m,1);const p=((state.dues||{})[m]||{})[mid];if(!p)break;last=m;}return last;};
   // earlier months still unpaid
-  const lateFor=mid=>{const out=[];let m=ps;while(m<mk&&out.length<24){const r=duesFor(m).rows.find(x=>x.m===mid);if(r&&!r.pay)out.push(m);m=addM(m,1);}return out;};
+  const lateFor=mid=>{const out=[];let m=ps;while(m<mk&&out.length<24){const r=duesFor(m).rows.find(x=>x.m===mid);if(r&&!r.pay)out.push({m,amt:r.amt});m=addM(m,1);}return out;};
   const mShort=m=>mLblL(m).replace(/\s+\d{4}$/,y=>m.slice(0,4)===mk.slice(0,4)?'':y);
   d.rows.forEach(r=>{
-    const late=lateFor(r.m);const lateTxt=late.length?LL(' ⚠ متأخر: ',' ⚠ overdue: ')+late.map(mShort).join(LL('، ',', ')):'';
-    if(r.pay){const a=aheadTo(r.m);paid.push('• '+r.name+(a?LL(' — مدفوع مقدّماً لين ',' — paid in advance to ')+mLblL(a):'')+lateTxt);}
-    else unpaid.push('• '+r.name+' — '+planFmt(r.amt)+lateTxt);
+    const late=lateFor(r.m),lateAmt=late.reduce((x,y)=>x+y.amt,0),lateNames=late.map(y=>mShort(y.m));
+    if(r.pay){const a=aheadTo(r.m);paid.push('• '+r.name+(a?LL(' — مدفوع مقدّماً لين ',' — paid in advance to ')+mLblL(a):'')+(late.length?LL(' ⚠ باقي عليه ',' ⚠ still owes ')+planFmt(lateAmt)+' ('+lateNames.join(' + ')+')':''));}
+    else unpaid.push('• '+r.name+' — '+planFmt(r.amt+lateAmt)+(late.length?' ('+[...lateNames,mShort(mk)].join(' + ')+') ⚠':''));
   });
   const L=[];
   L.push('*🏠 '+LL('استراحة الشذر — قطة ','Alshather — dues ')+mLblL(mk)+'*');
