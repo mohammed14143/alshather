@@ -1215,9 +1215,11 @@ function planForecast(months){
     const isRent=isLandlordMonth(mk);
     let inLump=isRent?cB*c.rentLump:0,inMon=monthlyPool,outRent=isRent?c.landlord:0;
     let outFixed=rec.reduce((s,e)=>{const d=mIdx(mk)-mIdx(e.month);return s+(d>0&&d%e.everyN===0?(+e.amount||0):0);},0);
-    if(mk===cur){ // this month: only what is still to come
+    if(mk>=cur){ // this month and ahead: only dues not yet paid (advance payments are already in the box)
       const dd=duesFor(mk);inMon=0;inLump=0;
       dd.rows.forEach(r=>{if(r.pay)return;const lump=(r.plan==='B'&&dd.isRent)?dd.cfg.lump:0;inLump+=lump;inMon+=r.amt-lump;});
+    }
+    if(mk===cur){ // this month: only expenses not yet paid
       outFixed=state.expenses.filter(e=>e.recurring&&e.month===mk&&(e.recPaid||'unpaid')==='unpaid').reduce((s,e)=>s+(+e.amount||0),0);
       if((pools.landlordMonths||[]).includes(mk))outRent=0;
     }
@@ -1499,7 +1501,7 @@ function openingPrompt(){
 let duesMonth=null;
 function renderDues(){
   const w=el('div',{style:{padding:'20px',maxWidth:'860px',margin:'0 auto'}});
-  const ps=planStartM(),maxM=addM(nowM()>=ps?nowM():ps,1);
+  const ps=planStartM(),maxM=addM(nowM()>=ps?nowM():ps,12);
   let mk=duesMonth||(nowM()<ps?ps:nowM());
   if(mk<ps)mk=ps;if(mk>maxM)mk=maxM;
   const d=duesFor(mk),tot=duesMonthTotals(mk),bal=calcBal(),pools=poolsNow();
@@ -1514,7 +1516,7 @@ function renderDues(){
   if(mk<maxM)next.addEventListener('click',()=>go(addM(mk,1)));else next.disabled=true;
   const mid=el('div',{style:{textAlign:'center',minWidth:'0'}});
   mid.appendChild(el('div',{style:{fontWeight:'600',fontSize:'18px'}},[LL('دفعات ','Dues · ')+mLblL(mk)]));
-  mid.appendChild(el('div',{style:{fontSize:'12px',color:'var(--muted)'}},[isFuture?LL('شهر قادم — تقدر تسجّل الدفع المبكر','Upcoming month — early payments allowed'):LL('تُدفع أول الشهر','Due on the 1st')]));
+  mid.appendChild(el('div',{style:{fontSize:'12px',color:'var(--muted)'}},[isFuture?LL('شهر قادم — دفع مقدّم','Upcoming month — advance payment'):LL('تُدفع أول الشهر','Due on the 1st')]));
   nav.appendChild(prev);nav.appendChild(mid);nav.appendChild(next);
   w.appendChild(nav);
   {const op=openingPrompt();if(op)w.appendChild(op);}
