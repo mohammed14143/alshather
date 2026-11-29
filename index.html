@@ -1497,6 +1497,44 @@ function openingPrompt(){
   return x;
 }
 
+// ── WhatsApp status for one month's dues ──
+function duesShareText(mk){
+  const d=duesFor(mk),ps=planStartM();
+  const paid=[],unpaid=[];
+  // furthest consecutive month this member has paid after mk (advance payments)
+  const aheadTo=mid=>{let m=mk,last=null;for(let i=0;i<24;i++){m=addM(m,1);const p=((state.dues||{})[m]||{})[mid];if(!p)break;last=m;}return last;};
+  // earlier months still unpaid
+  const lateFor=mid=>{const out=[];let m=ps;while(m<mk&&out.length<24){const r=duesFor(m).rows.find(x=>x.m===mid);if(r&&!r.pay)out.push(m);m=addM(m,1);}return out;};
+  const mShort=m=>mLblL(m).replace(/\s+\d{4}$/,y=>m.slice(0,4)===mk.slice(0,4)?'':y);
+  d.rows.forEach(r=>{
+    const late=lateFor(r.m);const lateTxt=late.length?LL(' ⚠ متأخر: ',' ⚠ overdue: ')+late.map(mShort).join(LL('، ',', ')):'';
+    if(r.pay){const a=aheadTo(r.m);paid.push('• '+r.name+(a?LL(' — مدفوع مقدّماً لين ',' — paid in advance to ')+mLblL(a):'')+lateTxt);}
+    else unpaid.push('• '+r.name+' — '+planFmt(r.amt)+lateTxt);
+  });
+  const L=[];
+  L.push('*🏠 '+LL('استراحة الشذر — قطة ','Alshather — dues ')+mLblL(mk)+'*');
+  L.push(LL('الدفع أول كل شهر','Due on the 1st of each month')+(d.isRent?LL(' · شهر دفع الإيجار',' · landlord month'):''));
+  L.push('');
+  L.push('✅ *'+LL('دفعوا','Paid')+' ('+paid.length+'/'+d.rows.length+')*');
+  if(paid.length)L.push(...paid);else L.push(LL('— لا أحد بعد','— nobody yet'));
+  if(unpaid.length){L.push('');L.push('⏳ *'+LL('ما دفعوا بعد','Not paid yet')+' ('+unpaid.length+')*');L.push(...unpaid);}
+  else{L.push('');L.push(LL('🎉 الكل دفع، شكراً!','🎉 Everyone has paid, thanks!'));}
+  return L.join('\n');
+}
+function openDuesShare(mk){
+  const txt=duesShareText(mk);
+  const c=el('div');
+  c.appendChild(el('div',{style:{background:'var(--sec)',borderRadius:'var(--rsm)',padding:'14px',fontSize:'13px',whiteSpace:'pre-wrap',lineHeight:'1.8',marginBottom:'12px',maxHeight:'50vh',overflowY:'auto',direction:lang==='ar'?'rtl':'ltr'}},[txt]));
+  const row=el('div',{style:{display:'flex',gap:'8px'}});
+  const wa=el('button',{class:'btn btn-p',style:{flex:'1',background:'#1f9d55',borderColor:'#1f9d55'}},['💬 '+LL('واتساب','WhatsApp')]);
+  wa.addEventListener('click',()=>{window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');});
+  const cp=el('button',{class:'btn btn-g',style:{flex:'1'}},['📋 '+LL('نسخ','Copy')]);
+  cp.addEventListener('click',()=>{const done=()=>{cp.textContent='✓ '+LL('تم النسخ','Copied');setTimeout(()=>cp.textContent='📋 '+LL('نسخ','Copy'),2000);};
+    try{navigator.clipboard.writeText(txt).then(done,()=>prompt('',txt));}catch(e){prompt('',txt);}});
+  row.appendChild(wa);row.appendChild(cp);c.appendChild(row);
+  showModal(LL('مشاركة حالة ','Share status · ')+mLblL(mk),c);
+}
+
 // ── Monthly dues tab ──
 let duesMonth=null;
 function renderDues(){
@@ -1519,6 +1557,7 @@ function renderDues(){
   mid.appendChild(el('div',{style:{fontSize:'12px',color:'var(--muted)'}},[isFuture?LL('شهر قادم — دفع مقدّم','Upcoming month — advance payment'):LL('تُدفع أول الشهر','Due on the 1st')]));
   nav.appendChild(prev);nav.appendChild(mid);nav.appendChild(next);
   w.appendChild(nav);
+  {const sh=el('button',{class:'btn btn-g',style:{width:'100%',marginBottom:'14px'}},['📤 '+LL('مشاركة حالة الشهر في واتساب','Share this month’s status on WhatsApp')]);sh.addEventListener('click',()=>openDuesShare(mk));w.appendChild(sh);}
   {const op=openingPrompt();if(op)w.appendChild(op);}
 
   // Summary
