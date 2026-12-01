@@ -168,12 +168,15 @@ function mLblL(ym){try{const [y,m]=ym.split('-');const dt=new Date(+y,+m-1,1);
   return dt.toLocaleDateString(lang==='ar'?'ar-SA-u-ca-gregory-nu-latn':'en',{calendar:'gregory',month:'long',year:'numeric'});}catch{return ym;}}
 
 // Firebase (REST + anonymous auth)
+// Older iPhones (iOS < 16) lack AbortSignal.timeout, which made every connect attempt fail
+if(typeof AbortSignal!=='undefined'&&!AbortSignal.timeout)AbortSignal.timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal;};
 let DB_URL=null,FB_KEY=null,evtSrc=null,fbOnline=false,justWrote=false;
 let fbToken=null,fbTokenExp=0,authTimer=null;
 const isValidFb=u=>u&&u.startsWith('https://')&&(u.includes('firebaseio.com')||u.includes('firebasedatabase.app'));
 const fbPath=()=>DB_URL+'/aca.json'+(fbToken?'?auth='+fbToken:'');
 
 // Anonymous authentication: sign in silently, refresh before expiry
+let fbAuthErr='';
 async function fbAuth(){
   if(!FB_KEY)return null; // no key configured -> open-rules mode (legacy)
   if(fbToken&&Date.now()<fbTokenExp)return fbToken;
@@ -190,9 +193,9 @@ async function fbAuth(){
     // Create new anonymous session
     const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+FB_KEY,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
-    if(!r.ok)throw new Error('auth failed');
-    const d=await r.json();fbToken=d.idToken;fbTokenExp=Date.now()+(+d.expiresIn)*1000-300000;localStorage.setItem('aca-fbrt',d.refreshToken);scheduleAuthRefresh();return fbToken;
-  }catch(e){fbToken=null;return null;}
+    if(!r.ok){let m='HTTP '+r.status;try{const j=await r.json();m=(j.error&&(j.error.message||j.error.status))||m;}catch{}throw new Error(m);}
+    const d=await r.json();fbAuthErr='';fbToken=d.idToken;fbTokenExp=Date.now()+(+d.expiresIn)*1000-300000;localStorage.setItem('aca-fbrt',d.refreshToken);scheduleAuthRefresh();return fbToken;
+  }catch(e){fbToken=null;fbAuthErr=String(e&&e.message||e||'network');return null;}
 }
 function scheduleAuthRefresh(){
   if(authTimer)clearTimeout(authTimer);
@@ -666,7 +669,14 @@ function openSetupModal(){
       if(remoteHasData){state=migrate(remote);lsS();}
       else{await fbWrite(state);}
       fbSub();updateManifest();modalEl&&(modalEl.remove(),modalEl=null);render();
-    }catch(e){errEl.innerHTML=e.message==='auth'
+    }catch(e){
+      const ae=fbAuthErr||'';let why='';
+      if(/referer|referrer/i.test(ae))why=LL('المفتاح مقفول على مواقع معيّنة وما يسمح لهذا الموقع ('+location.host+'). الحل: Google Cloud Console ← Credentials ← المفتاح ← Website restrictions ← أضف https://'+location.host+'/*','The API key is restricted to other websites and blocks this one ('+location.host+'). Fix: Google Cloud Console → Credentials → the key → Website restrictions → add https://'+location.host+'/*');
+      else if(/OPERATION_NOT_ALLOWED|ADMIN_ONLY/i.test(ae))why=LL('الدخول المجهول (Anonymous) مقفل في Firebase. فعّله من Firebase ← Authentication ← Sign-in method ← Anonymous.','Anonymous sign-in is disabled. Enable it in Firebase → Authentication → Sign-in method → Anonymous.');
+      else if(/API key not valid|API_KEY_INVALID/i.test(ae))why=LL('مفتاح الـ API غلط — انسخ الرابط من جديد من جوال المشرف.','The API key is invalid — copy the link again from the admin phone.');
+      else if(ae)why=LL('خطأ في تسجيل الدخول: ','Sign-in error: ')+ae;
+      if(why){errEl.style.color='var(--c-danger)';errEl.textContent='⚠ '+why;errEl.style.display='block';cBtn.textContent=t('Connect and enable live sync');cBtn.disabled=false;return;}
+      errEl.innerHTML=e.message==='auth'
       ?'Permission denied. Either: (1) your rules require auth \u2014 paste your Web API Key above and make sure Anonymous sign-in is enabled in Firebase Authentication, or (2) set the rules to allow authenticated access.'
       :'Could not connect. Check the Database URL (Firebase Console > Realtime Database > Data tab) and the API key (Project settings > General > Web API Key).';
       errEl.style.display='block';cBtn.textContent=t('Connect and enable live sync');cBtn.disabled=false;}
@@ -1854,6 +1864,8 @@ function renderActivity(){
 }
 function render(){const root=document.getElementById('root');root.innerHTML='';if(!state){root.innerHTML='<div style="padding:40px;text-align:center;color:var(--muted)">Loading...</div>';return;}root.appendChild(renderHeader());const pages={dashboard:renderDashboard,dues:renderDues,expenses:renderExpenses,balances:renderBalances,settings:renderSettings};if(tab==='rent'||tab==='qattah')tab='dues';if(tab==='members'||tab==='activity')tab='settings';const page=pages[tab]?.();if(page)root.appendChild(page);}
 
+// A share link tapped while the app is already open only changes the #hash; reload so init() reads it.
+window.addEventListener('hashchange',()=>{if(location.hash.length>20)location.reload();});
 async function init(){
   const hash=location.hash.slice(1);
   if(hash){try{
