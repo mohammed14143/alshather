@@ -54,7 +54,7 @@ const fmt=n=>'SAR '+(+n||0).toLocaleString('en',{minimumFractionDigits:2,maximum
 const nowM=()=>new Date().toISOString().slice(0,7);
 const nowD=()=>new Date().toISOString().slice(0,10);
 const mLbl=ym=>new Date(ym+'-01').toLocaleDateString('en',{month:'long',year:'numeric'});
-function addM(ym,n){const[y,m]=ym.split('-').map(Number);const t=m-1+n;return`${y+Math.floor(t/12)}-${String((t%12)+1).padStart(2,'0')}`;}
+function addM(ym,n){const[y,m]=ym.split('-').map(Number);const t=m-1+n;return`${y+Math.floor(t/12)}-${String(((t%12)+12)%12+1).padStart(2,'0')}`;}
 
 // Admin
 let isAdmin=localStorage.getItem(LS_ADM)==='true';
